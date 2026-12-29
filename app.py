@@ -1,4 +1,4 @@
-
+```python
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -6,28 +6,37 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder, StandardScaler
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.impute import SimpleImputer
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, confusion_matrix, classification_report
 
 
-# Page Configuration
+# --------------------------------------------------
+# PAGE CONFIGURATION
+# --------------------------------------------------
+
 st.set_page_config(
     page_title="Customer Churn Prediction",
     page_icon="📊",
     layout="wide"
 )
 
-# Title
 st.title("📊 Customer Churn Prediction System")
 st.subheader("Machine Learning Project using Logistic Regression")
 
-st.write("""
-This application predicts whether a bank customer
-will stay with the bank or leave.
-""")
+st.write(
+    "This application predicts whether a bank customer "
+    "will stay with the bank or leave."
+)
 
-# Step 1: Upload Dataset
+
+# --------------------------------------------------
+# STEP 1: UPLOAD DATASET
+# --------------------------------------------------
+
 st.header("1. Upload Dataset")
 
 uploaded_file = st.file_uploader(
@@ -35,37 +44,50 @@ uploaded_file = st.file_uploader(
     type=["csv"]
 )
 
+
 if uploaded_file is not None:
 
     df = pd.read_csv(uploaded_file)
 
     st.success("Dataset Uploaded Successfully!")
 
-    # Step 2: Dataset Overview
+    # --------------------------------------------------
+    # STEP 2: DATASET OVERVIEW
+    # --------------------------------------------------
+
     st.header("2. Dataset Overview")
 
     col1, col2, col3 = st.columns(3)
 
     col1.metric("Total Customers", df.shape[0])
-    col2.metric("Total Columns", df.shape[1])
-    col3.metric("Missing Values", int(df.isnull().sum().sum()))
 
-    st.write("Dataset Preview")
+    col2.metric("Total Columns", df.shape[1])
+
+    col3.metric(
+        "Missing Values",
+        int(df.isnull().sum().sum())
+    )
+
+    st.subheader("Dataset Preview")
+
     st.dataframe(df.head())
 
-    st.write("Dataset Information")
+    st.subheader("Dataset Statistics")
 
-    st.write(df.describe())
+    st.dataframe(df.describe())
 
-    st.write("Missing Values")
-    st.write(df.isnull().sum())
+    st.subheader("Missing Values")
 
-    # Step 3: Data Cleaning
+    st.dataframe(df.isnull().sum())
+
+
+    # --------------------------------------------------
+    # STEP 3: DATA CLEANING
+    # --------------------------------------------------
+
     st.header("3. Data Cleaning")
 
     df = df.drop_duplicates()
-
-    df = df.fillna(df.mode().iloc[0])
 
     df = df.reset_index(drop=True)
 
@@ -75,107 +97,211 @@ if uploaded_file is not None:
         errors="ignore"
     )
 
-    st.success("Data Cleaning Completed!")
+    st.success("Duplicate and Unnecessary Columns Removed!")
 
-    st.write("Cleaned Dataset")
     st.dataframe(df.head())
 
-    # Step 4: EDA
+
+    # --------------------------------------------------
+    # CHECK TARGET COLUMN
+    # --------------------------------------------------
+
+    if "Exited" not in df.columns:
+
+        st.error(
+            "Dataset must contain the 'Exited' target column."
+        )
+
+        st.stop()
+
+
+    # --------------------------------------------------
+    # STEP 4: EDA
+    # --------------------------------------------------
+
     st.header("4. Exploratory Data Analysis")
 
     st.subheader("Customer Churn Distribution")
 
-    st.bar_chart(df["Exited"].value_counts())
+    churn_count = df["Exited"].value_counts()
 
-    # Graph 1: Age Distribution
-    st.subheader("Customer Age Distribution")
+    st.bar_chart(churn_count)
 
-    fig1, ax1 = plt.subplots()
 
-    sns.histplot(
-        data=df,
-        x="Age",
-        bins=20,
-        ax=ax1
-    )
+    # GRAPH 1: AGE DISTRIBUTION
 
-    ax1.set_title("Customer Age Distribution")
+    if "Age" in df.columns:
 
-    st.pyplot(fig1)
+        st.subheader("Customer Age Distribution")
 
-    # Graph 2: Geography
-    st.subheader("Customer Churn by Geography")
+        fig1, ax1 = plt.subplots()
 
-    fig2, ax2 = plt.subplots()
+        sns.histplot(
+            data=df,
+            x="Age",
+            bins=20,
+            ax=ax1
+        )
 
-    sns.countplot(
-        data=df,
-        x="Geography",
-        hue="Exited",
-        ax=ax2
-    )
+        ax1.set_title("Customer Age Distribution")
 
-    ax2.set_title("Customer Churn by Geography")
+        st.pyplot(fig1)
 
-    st.pyplot(fig2)
+        plt.close(fig1)
 
-    # Graph 3: Average Balance
-    st.subheader("Average Customer Balance")
 
-    avg = df["Balance"].mean()
+    # GRAPH 2: CHURN BY GEOGRAPHY
 
-    fig3, ax3 = plt.subplots()
+    if "Geography" in df.columns:
 
-    ax3.bar(["Average Balance"], [avg])
+        st.subheader("Customer Churn by Geography")
 
-    ax3.set_title("Average Customer Balance")
+        fig2, ax2 = plt.subplots()
 
-    ax3.set_ylabel("Balance")
+        sns.countplot(
+            data=df,
+            x="Geography",
+            hue="Exited",
+            ax=ax2
+        )
 
-    st.pyplot(fig3)
+        ax2.set_title("Customer Churn by Geography")
 
-    st.metric("Average Balance", f"{avg:.2f}")
+        st.pyplot(fig2)
 
-    # Step 5: Encoding
-    st.header("5. Data Encoding")
+        plt.close(fig2)
 
-    le = LabelEncoder()
 
-    for col in df.select_dtypes(include="object").columns:
-        df[col] = le.fit_transform(df[col])
+    # GRAPH 3: AVERAGE BALANCE
 
-    st.success("Categorical Data Converted into Numeric Values")
+    if "Balance" in df.columns:
 
-    # Step 6: Separate X and Y
+        st.subheader("Average Customer Balance")
+
+        avg_balance = df["Balance"].mean()
+
+        fig3, ax3 = plt.subplots()
+
+        ax3.bar(
+            ["Average Balance"],
+            [avg_balance]
+        )
+
+        ax3.set_title("Average Customer Balance")
+
+        ax3.set_ylabel("Balance")
+
+        st.pyplot(fig3)
+
+        plt.close(fig3)
+
+        st.metric(
+            "Average Customer Balance",
+            f"{avg_balance:.2f}"
+        )
+
+
+    # --------------------------------------------------
+    # STEP 5: PREPARE DATA
+    # --------------------------------------------------
+
+    st.header("5. Data Preprocessing")
+
     X = df.drop("Exited", axis=1)
 
     y = df["Exited"]
 
-    # Step 7: Train Test Split
+    # Identify categorical and numerical columns
+
+    categorical_columns = X.select_dtypes(
+        include=["object", "category"]
+    ).columns.tolist()
+
+    numerical_columns = X.select_dtypes(
+        include=["number"]
+    ).columns.tolist()
+
+
+    # --------------------------------------------------
+    # STEP 6: TRAIN TEST SPLIT
+    # --------------------------------------------------
+
     X_train, X_test, y_train, y_test = train_test_split(
         X,
         y,
         test_size=0.2,
-        random_state=42
+        random_state=42,
+        stratify=y
     )
 
-    # Step 8: Feature Scaling
-    sc = StandardScaler()
 
-    X_train = sc.fit_transform(X_train)
+    # --------------------------------------------------
+    # STEP 7: PREPROCESSING PIPELINE
+    # --------------------------------------------------
 
-    X_test = sc.transform(X_test)
+    numerical_pipeline = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+            ("scaler", StandardScaler())
+        ]
+    )
 
-    # Step 9: Logistic Regression
+    categorical_pipeline = Pipeline(
+        steps=[
+            (
+                "imputer",
+                SimpleImputer(strategy="most_frequent")
+            ),
+            (
+                "encoder",
+                OneHotEncoder(handle_unknown="ignore")
+            )
+        ]
+    )
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            (
+                "numerical",
+                numerical_pipeline,
+                numerical_columns
+            ),
+            (
+                "categorical",
+                categorical_pipeline,
+                categorical_columns
+            )
+        ]
+    )
+
+
+    # --------------------------------------------------
+    # STEP 8: LOGISTIC REGRESSION
+    # --------------------------------------------------
+
     st.header("6. Model Training")
 
-    model = LogisticRegression()
+    model = Pipeline(
+        steps=[
+            ("preprocessor", preprocessor),
+            (
+                "classifier",
+                LogisticRegression(max_iter=1000)
+            )
+        ]
+    )
 
     model.fit(X_train, y_train)
 
-    st.success("Logistic Regression Model Trained Successfully!")
+    st.success(
+        "Logistic Regression Model Trained Successfully!"
+    )
 
-    # Step 10: Prediction
+
+    # --------------------------------------------------
+    # STEP 9: PREDICTION
+    # --------------------------------------------------
+
     y_pred = model.predict(X_test)
 
     st.header("7. Model Prediction")
@@ -184,19 +310,32 @@ if uploaded_file is not None:
 
     st.write(y_pred[:10])
 
-    # Step 11: Model Evaluation
+
+    # --------------------------------------------------
+    # STEP 10: MODEL EVALUATION
+    # --------------------------------------------------
+
     st.header("8. Model Evaluation")
 
-    accuracy = accuracy_score(y_test, y_pred)
+    accuracy = accuracy_score(
+        y_test,
+        y_pred
+    )
 
     st.metric(
         "Model Accuracy",
         f"{accuracy * 100:.2f}%"
     )
 
+
+    # CONFUSION MATRIX
+
     st.subheader("Confusion Matrix")
 
-    cm = confusion_matrix(y_test, y_pred)
+    cm = confusion_matrix(
+        y_test,
+        y_pred
+    )
 
     fig4, ax4 = plt.subplots()
 
@@ -214,174 +353,137 @@ if uploaded_file is not None:
 
     st.pyplot(fig4)
 
+    plt.close(fig4)
+
+
+    # CLASSIFICATION REPORT
+
     st.subheader("Classification Report")
 
     report = classification_report(
         y_test,
         y_pred,
-        output_dict=True
+        output_dict=True,
+        zero_division=0
     )
 
-    st.dataframe(pd.DataFrame(report).transpose())
+    st.dataframe(
+        pd.DataFrame(report).transpose()
+    )
 
-    # Step 12: Prediction Graph
+
+    # --------------------------------------------------
+    # STEP 11: PREDICTION GRAPH
+    # --------------------------------------------------
+
     st.header("9. Customer Churn Prediction Graph")
 
     fig5, ax5 = plt.subplots()
 
-    sns.countplot(x=y_pred, ax=ax5)
+    sns.countplot(
+        x=y_pred,
+        ax=ax5
+    )
 
     ax5.set_title("Customer Churn Prediction")
 
-    ax5.set_xlabel("Exited (0 = Stayed, 1 = Left)")
+    ax5.set_xlabel(
+        "Exited (0 = Stayed, 1 = Left)"
+    )
 
     ax5.set_ylabel("Number of Customers")
 
     st.pyplot(fig5)
 
-    # Step 13: Individual Customer Prediction
+    plt.close(fig5)
+
+
+    # --------------------------------------------------
+    # STEP 12: INDIVIDUAL CUSTOMER PREDICTION
+    # --------------------------------------------------
+
     st.header("10. Predict Individual Customer")
 
-    st.write("Enter Customer Details Below")
+    st.write(
+        "Enter customer details below to predict churn."
+    )
 
     with st.form("customer_form"):
 
-        credit_score = st.number_input(
-            "Credit Score",
-            min_value=300,
-            max_value=900,
-            value=650
-        )
+        customer_data = {}
 
-        geography = st.selectbox(
-            "Geography",
-            ["France", "Germany", "Spain"]
-        )
+        for col in X.columns:
 
-        gender = st.selectbox(
-            "Gender",
-            ["Male", "Female"]
-        )
+            if col in categorical_columns:
 
-        age = st.number_input(
-            "Age",
-            min_value=18,
-            max_value=100,
-            value=35
-        )
+                options = sorted(
+                    df[col].dropna().astype(str).unique().tolist()
+                )
 
-        tenure = st.number_input(
-            "Tenure",
-            min_value=0,
-            max_value=10,
-            value=5
-        )
+                if not options:
+                    options = ["Unknown"]
 
-        balance = st.number_input(
-            "Balance",
-            min_value=0.0,
-            value=50000.0
-        )
+                customer_data[col] = st.selectbox(
+                    col,
+                    options
+                )
 
-        products = st.number_input(
-            "Number of Products",
-            min_value=1,
-            max_value=4,
-            value=1
-        )
+            elif col in numerical_columns:
 
-        credit_card = st.selectbox(
-            "Has Credit Card",
-            [1, 0]
-        )
+                default_value = float(
+                    df[col].median()
+                )
 
-        active_member = st.selectbox(
-            "Is Active Member",
-            [1, 0]
-        )
-
-        salary = st.number_input(
-            "Estimated Salary",
-            min_value=0.0,
-            value=50000.0
-        )
+                customer_data[col] = st.number_input(
+                    col,
+                    value=default_value
+                )
 
         submit = st.form_submit_button(
             "Predict Customer Churn"
         )
 
+
+    # --------------------------------------------------
+    # STEP 13: DISPLAY RESULT
+    # --------------------------------------------------
+
     if submit:
 
         new_customer = pd.DataFrame(
-            [[
-                credit_score,
-                geography,
-                gender,
-                age,
-                tenure,
-                balance,
-                products,
-                credit_card,
-                active_member,
-                salary
-            ]],
-            columns=[
-                "CreditScore",
-                "Geography",
-                "Gender",
-                "Age",
-                "Tenure",
-                "Balance",
-                "NumOfProducts",
-                "HasCrCard",
-                "IsActiveMember",
-                "EstimatedSalary"
-            ]
+            [customer_data],
+            columns=X.columns
         )
 
-        # Encoding
-        new_customer["Geography"] = (
-            new_customer["Geography"].map(
-                {"France": 0, "Germany": 1, "Spain": 2}
-            )
+        prediction = model.predict(
+            new_customer
         )
-
-        new_customer["Gender"] = (
-            new_customer["Gender"].map(
-                {"Female": 0, "Male": 1}
-            )
-        )
-
-        # Align input features with training features
-        new_customer = new_customer.reindex(columns=X.columns)
-        # Scaling
-        new_customer_scaled = sc.transform(new_customer)
-
-        # Prediction
-        new_customer = new_customer.fillna(0)
-        prediction = model.predict(new_customer_scaled)
 
         probability = model.predict_proba(
-            new_customer_scaled
+            new_customer
         )[0][1]
 
         if prediction[0] == 1:
 
-            st.error("⚠️ Customer is likely to leave the bank!")
-
-            st.write(
-                f"Churn Probability: {probability * 100:.2f}%"
+            st.error(
+                "⚠️ Customer is likely to leave the bank!"
             )
 
         else:
 
-            st.success("✅ Customer is likely to stay with the bank!")
-
-            st.write(
-                f"Churn Probability: {probability * 100:.2f}%"
+            st.success(
+                "✅ Customer is likely to stay with the bank!"
             )
+
+        st.metric(
+            "Customer Churn Probability",
+            f"{probability * 100:.2f}%"
+        )
+
 
 else:
 
-    st.info("Please upload your Customer Churn CSV dataset to begin.")
-
+    st.info(
+        "Please upload your Customer Churn CSV dataset to begin."
+    )
+```
