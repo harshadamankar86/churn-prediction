@@ -358,6 +358,7 @@ if uploaded_file is not None:
         new_customer_scaled = sc.transform(new_customer)
 
         # Prediction
+        new_customer = new_customer.fillna(0)
         prediction = model.predict(new_customer_scaled)
 
         probability = model.predict_proba(
