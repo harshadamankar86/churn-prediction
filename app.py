@@ -353,8 +353,7 @@ if uploaded_file is not None:
         )
 
         # Align input features with training features
-        new_customer = new_customer[X.columns]
-
+        new_customer = new_customer.reindex(columns=X.columns)
         # Scaling
         new_customer_scaled = sc.transform(new_customer)
 
